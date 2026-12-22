@@ -66,11 +66,20 @@ test("reports when and where it turns wet", async () => {
   assert.doesNotMatch(text, /looks dry/);
 });
 
-test("splits rain that turns to snow, through to arrival", async () => {
+test("joins rain that turns to snow, through to arrival", async () => {
   const report = await check((m) =>
-    m < 30 ? DRY : { mmPerHour: 1, kind: m < 45 ? "rain" : "snow", chance: null });
-  assert.deepEqual(report.stretches.map((s) => s.kind), ["rain", "snow"]);
-  assert.deepEqual(report.stretches[1]!.end, report.arriveAt);
+    m < 30 ? DRY : { mmPerHour: 1, kind: m < 45 ? "rain" : "snow", chance: 12 });
+  assert.equal(report.stretches.length, 1);
+  assert.deepEqual(report.stretches[0]!.end, report.arriveAt);
+  assert.match(formatReport(report), /Rain and snow from .*\n.*uncertain \(at most 12% chance\)/);
+});
+
+test("joins showers across short dry gaps only", async () => {
+  const rain: Forecast = { mmPerHour: 1, kind: "rain", chance: 60 };
+  const short = await check((m) => (m === 10 || m === 25 ? rain : DRY));
+  assert.equal(short.stretches.length, 1);
+  assert.match(formatReport(short), /On-and-off rain/);
+  assert.equal((await check((m) => (m === 10 || m === 30 ? rain : DRY))).stretches.length, 2);
 });
 
 test("says when it's dry, and when that's uncertain", async () => {

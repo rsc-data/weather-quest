@@ -5,15 +5,20 @@ import type {
 const SAMPLE_SECONDS = 5 * 60;
 /** Below this, forecasts are mostly noise and you'd barely notice it. */
 const WET_MM_PER_HOUR = 0.2;
+/** Showers closer together than this are reported as one stretch. */
+const MAX_DRY_GAP_MS = 15 * 60_000;
 
 export interface Sample extends RoutePoint {
   time: Date;
   forecast: Forecast;
 }
 
-/** A continuous part of the drive with one kind of precipitation. */
+/** A part of the drive that is wet, apart from short dry gaps. */
 export interface WetStretch {
-  kind: PrecipitationKind;
+  /** Every kind you'd meet, in order. */
+  kinds: PrecipitationKind[];
+  /** True when there are dry gaps along the way. */
+  onAndOff: boolean;
   start: Date;
   end: Date;
   startMeters: number;
@@ -83,30 +88,31 @@ function maxChance(samples: Sample[]): number | null {
 }
 
 export function findStretches(samples: Sample[]): WetStretch[] {
-  const stretches: WetStretch[] = [];
-  let i = 0;
-  while (i < samples.length) {
-    const first = samples[i]!;
-    let next = i + 1;
-    if (isWet(first)) {
-      while (next < samples.length && isWet(samples[next]!) && samples[next]!.forecast.kind === first.forecast.kind) {
-        next++;
-      }
-      const part = samples.slice(i, next);
-      // It lasts until the first sample that differs, or until you arrive.
-      const end = samples[next] ?? samples.at(-1)!;
-      stretches.push({
-        kind: first.forecast.kind!,
-        start: first.time,
-        end: end.time,
-        startMeters: first.meters,
-        endMeters: end.meters,
-        startLocation: first.location,
-        peakMmPerHour: Math.max(...part.map((s) => s.forecast.mmPerHour)),
-        chance: maxChance(part),
-      });
-    }
-    i = next;
-  }
-  return stretches;
+  const groups: { first: number; last: number }[] = [];
+  samples.forEach((sample, i) => {
+    if (!isWet(sample)) return;
+    const group = groups.at(-1);
+    // A dry gap runs from the sample after the last wet one until this one.
+    if (group && sample.time.getTime() - samples[group.last + 1]!.time.getTime() < MAX_DRY_GAP_MS) group.last = i;
+    else groups.push({ first: i, last: i });
+  });
+
+  return groups.map(({ first, last }) => {
+    const part = samples.slice(first, last + 1);
+    const wet = part.filter(isWet);
+    const start = samples[first]!;
+    // It lasts until the next dry sample, or until you arrive.
+    const end = samples[last + 1] ?? samples[last]!;
+    return {
+      kinds: [...new Set(wet.map((s) => s.forecast.kind!))],
+      onAndOff: wet.length < part.length,
+      start: start.time,
+      end: end.time,
+      startMeters: start.meters,
+      endMeters: end.meters,
+      startLocation: start.location,
+      peakMmPerHour: Math.max(...wet.map((s) => s.forecast.mmPerHour)),
+      chance: maxChance(wet),
+    };
+  });
 }
