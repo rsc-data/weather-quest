@@ -1,0 +1,19 @@
+{
+  "name": "weather-quest",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Find out when you would hit precipitation along a Google Maps route.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "check-route": "node --env-file-if-exists=.env src/cli.ts",
+    "test": "node --test",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  }
+}
