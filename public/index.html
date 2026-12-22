@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>WeatherQuest</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <main>
+      <div class="panel">
+        <h1>WeatherQuest</h1>
+        <form id="form">
+          <label for="link">Google Maps directions link</label>
+          <input id="link" name="link" type="url" required autocomplete="off" placeholder="https://maps.app.goo.gl/…" />
+          <p class="hint">In Google Maps, open your directions, choose Share, and copy the link.</p>
+          <label for="depart">Leaving</label>
+          <div class="row">
+            <input id="depart" name="depart" type="datetime-local" required />
+            <button type="submit">Check my drive</button>
+          </div>
+        </form>
+
+        <p id="status" role="status"></p>
+        <p id="error" role="alert"></p>
+
+        <section id="result" aria-labelledby="headline" hidden>
+          <h2 id="headline" tabindex="-1"></h2>
+          <p id="summary"></p>
+          <div id="strip" aria-hidden="true"></div>
+          <div class="strip-ends" aria-hidden="true"><span id="strip-start"></span><span id="strip-end"></span></div>
+          <ul id="legend" aria-label="Colors"></ul>
+          <ol id="stretches"></ol>
+          <ul id="notes"></ul>
+          <p id="sources"></p>
+        </section>
+      </div>
+      <div id="map" hidden></div>
+    </main>
+  </body>
+</html>
