@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { checkRoute } from "./check-route.ts";
-import { formatReport } from "./format-report.ts";
+import { describeReport } from "./describe-report.ts";
 import { googleRoutes } from "./google-routes.ts";
 import { readMapsLink } from "./maps-link.ts";
 import { openMeteo } from "./open-meteo.ts";
@@ -30,7 +30,9 @@ async function main() {
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) console.log("No GOOGLE_MAPS_API_KEY set, so using OSRM. Times ignore traffic.");
   const report = await checkRoute(trip, departAt, key ? googleRoutes(key) : osrmRoutes(), openMeteo());
-  console.log(formatReport(report));
+  const { headline, summary, stretches, notes } = describeReport(report);
+  const details = stretches.map(({ title, detail }) => `${title}\n  ${detail}`);
+  console.log(["", headline, summary, "", ...details, ...notes].join("\n").trimEnd());
 }
 
 function parseDeparture(text: string): Date {

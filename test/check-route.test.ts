@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkRoute, samplePoints } from "../src/check-route.ts";
-import { formatReport } from "../src/format-report.ts";
+import { checkRoute, judge, samplePoints, toSegments } from "../src/check-route.ts";
+import { describeReport } from "../src/describe-report.ts";
 import { toRoute as fromGoogle } from "../src/google-routes.ts";
 import { openMeteo, readForecast, type OpenMeteoLocation } from "../src/open-meteo.ts";
 import { toRoute as fromOsrm } from "../src/osrm-routes.ts";
@@ -57,36 +57,61 @@ test("samples every five minutes, including both ends", () => {
   assert.deepEqual(samples.at(-1)!.location, { lat: 42, lng: -72 });
 });
 
+const describe = (report: Awaited<ReturnType<typeof check>>) => describeReport(report, "America/New_York");
+
+test("weighs the amount against the chance", () => {
+  const rain = (mmPerHour: number, chance: number | null) => judge({ mmPerHour, kind: "rain", chance });
+  assert.equal(rain(1, 60), "wet");
+  assert.equal(rain(1, null), "wet");
+  assert.equal(rain(1, 7), "dry");
+  assert.equal(rain(3, 7), "possible");
+  assert.equal(judge({ mmPerHour: 0.5, kind: "freezing rain", chance: 7 }), "wet");
+  assert.equal(judge({ mmPerHour: 0, kind: null, chance: 70 }), "possible");
+  assert.equal(judge({ mmPerHour: 0, kind: null, chance: 49 }), "dry");
+});
+
 test("reports when and where it turns wet", async () => {
   const report = await check((m) => (m >= 20 && m < 40 ? { mmPerHour: 3, kind: "rain", chance: 80 } : DRY));
-  assert.equal(report.stretches.length, 1);
-  const text = formatReport(report, "America/New_York");
-  assert.match(text, /Rain from 8:20\sAM to 8:40\sAM, mile 20 to 40/);
-  assert.match(text, /Moderate at its heaviest, up to 80% chance/);
-  assert.doesNotMatch(text, /looks dry/);
+  const { headline, summary, stretches } = describe(report);
+  assert.equal(headline, "Expect rain on this drive");
+  assert.match(summary, /^Leave Thu, Dec 24 at 8:00\sAM, arrive 9:00\sAM EST\. 60 miles\.$/);
+  assert.equal(stretches.length, 1);
+  assert.match(stretches[0]!.title, /^Rain from 8:20\sAM to 8:40\sAM, starting near .+, CT$/);
+  assert.equal(stretches[0]!.detail, "Mile 20 to 40 · Moderate at its heaviest · up to 80% chance");
 });
 
 test("joins rain that turns to snow, through to arrival", async () => {
   const report = await check((m) =>
-    m < 30 ? DRY : { mmPerHour: 1, kind: m < 45 ? "rain" : "snow", chance: 12 });
+    m < 30 ? DRY : { mmPerHour: 1, kind: m < 45 ? "rain" : "snow", chance: 60 });
   assert.equal(report.stretches.length, 1);
   assert.deepEqual(report.stretches[0]!.end, report.arriveAt);
-  assert.match(formatReport(report), /Rain and snow from .*\n.*uncertain \(at most 12% chance\)/);
+  assert.match(describe(report).stretches[0]!.title, /^Rain and snow from/);
 });
 
 test("joins showers across short dry gaps only", async () => {
   const rain: Forecast = { mmPerHour: 1, kind: "rain", chance: 60 };
   const short = await check((m) => (m === 10 || m === 25 ? rain : DRY));
   assert.equal(short.stretches.length, 1);
-  assert.match(formatReport(short), /On-and-off rain/);
+  assert.match(describe(short).stretches[0]!.title, /^On-and-off rain/);
   assert.equal((await check((m) => (m === 10 || m === 30 ? rain : DRY))).stretches.length, 2);
 });
 
-test("says when it's dry, and when that's uncertain", async () => {
-  const dry = formatReport(await check(() => DRY));
-  assert.match(dry, /No precipitation forecast/);
-  assert.doesNotMatch(dry, /but the chance/);
-  assert.match(formatReport(await check(() => ({ ...DRY, chance: 45 }))), /reaches 45%/);
+test("says how sure it is when the drive looks dry", async () => {
+  const headline = async (forecast: Forecast) => describe(await check(() => forecast)).headline;
+  assert.equal(await headline(DRY), "Dry the whole way");
+  assert.equal(await headline({ ...DRY, chance: 45 }), "Probably dry the whole way");
+  assert.equal(await headline({ mmPerHour: 0.2, kind: "rain", chance: 7 }), "Probably dry the whole way");
+  assert.equal(await headline({ ...DRY, chance: 70 }), "Rain or snow possible on this drive");
+  assert.equal(await headline({ mmPerHour: 3, kind: "rain", chance: 17 }), "Rain possible on this drive");
+});
+
+test("cuts the route into pieces that cover all of it", async () => {
+  const report = await check((m) => (m >= 20 && m < 40 ? { mmPerHour: 3, kind: "rain", chance: 80 } : DRY));
+  const segments = toSegments(report);
+  assert.deepEqual(segments.map((s) => [s.outlook, s.startSeconds, s.endSeconds]), [
+    ["dry", 0, 1200], ["wet", 1200, 2400], ["dry", 2400, 3600],
+  ]);
+  assert.deepEqual(segments[0]!.path.at(-1), segments[1]!.path[0]);
 });
 
 const at = (iso: string) => Date.parse(iso) / 1000;
