@@ -8,7 +8,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "check-route": "node src/cli.ts",
+    "check-route": "node --env-file-if-exists=.env src/cli.ts",
     "test": "node --test",
     "typecheck": "tsc"
   },

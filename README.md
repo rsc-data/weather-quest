@@ -14,8 +14,8 @@ You need Node 22.18 or later.
 npm run check-route -- "https://maps.app.goo.gl/..." --depart "2026-12-24 08:00"
 ```
 
-Set `GOOGLE_MAPS_API_KEY` to a key with the Routes API enabled to get times that
-include traffic. Without a key it uses the OSRM demo server, which ignores
+For times that include traffic, create a file named `.env` containing
+`GOOGLE_MAPS_API_KEY=your-key`, using a key with the Routes API enabled. Without a key it uses the OSRM demo server, which ignores
 traffic and only works when the link contains coordinates.
 
 ## How it works
