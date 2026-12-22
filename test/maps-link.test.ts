@@ -4,7 +4,7 @@ import { parseDirectionsUrl, readMapsLink } from "../src/maps-link.ts";
 
 const parse = (url: string) => parseDirectionsUrl(new URL(url)).stops;
 
-// Hand-written in the format Google Maps uses. Replace with real links once we have some.
+// Hand-written in the format Google Maps uses.
 const TWO_STOPS =
   "https://www.google.com/maps/dir/Boston,+MA/Hartford,+CT/@42.0,-72.5,9z/data=!3m1!4b1!4m14!4m13!1m5!1m1!1s0x1:0x2!2m2!1d-71.0589!2d42.3601!1m5!1m1!1s0x3:0x4!2m2!1d-72.6851!2d41.7637!3e0";
 const DRAGGED =
@@ -14,6 +14,16 @@ test("reads names and coordinates from a full link", () => {
   assert.deepEqual(parse(TWO_STOPS), [
     { label: "Boston, MA", location: { lat: 42.3601, lng: -71.0589 } },
     { label: "Hartford, CT", location: { lat: 41.7637, lng: -72.6851 } },
+  ]);
+});
+
+test("reads a link that starts from the current location", () => {
+  // The layout of a real shared link, with the places changed.
+  const url =
+    "https://www.google.com/maps/dir/42.3601,-71.0589/Hartford,+Connecticut/@42.0,-72.5,9z/data=!3m1!4b1!4m9!4m8!1m1!4e1!1m5!1m1!1s0x3:0x4!2m2!1d-72.6851!2d41.7637?entry=tts";
+  assert.deepEqual(parse(url), [
+    { label: "42.3601,-71.0589", location: { lat: 42.3601, lng: -71.0589 } },
+    { label: "Hartford, Connecticut", location: { lat: 41.7637, lng: -72.6851 } },
   ]);
 });
 
