@@ -43,6 +43,12 @@ export function googleRoutes(apiKey: string, fetchFn: typeof fetch = fetch): Rou
       });
       const body = (await response.json()) as GoogleResponse;
       if (!response.ok) {
+        const reason = body.error?.message ?? "";
+        // Google answers 400 to a wrong key, and 403 to one that isn't allowed to do this.
+        if (response.status === 403 || /API key/i.test(reason)) {
+          console.error(`Google Routes refused the key (${response.status}): ${reason}`);
+          throw new UserError("Google refused the route key. Check that GOOGLE_MAPS_API_KEY is right and allows the Routes API.");
+        }
         throw new Error(`Google Routes failed (${response.status}): ${body.error?.message ?? "no details"}`);
       }
       return toRoute(body);

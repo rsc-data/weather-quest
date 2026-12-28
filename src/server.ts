@@ -39,7 +39,8 @@ export async function handleRequest(req: Request, options: ServerOptions): Promi
   } catch (error) {
     if (error instanceof UserError) return sendJson(400, { error: error.message });
     console.error(error);
-    return sendJson(502, { error: "The route or weather service didn't answer. Try again in a minute." });
+    const service = error instanceof ServiceError ? error.service : "WeatherQuest";
+    return sendJson(502, { error: `${service} had a problem. Try again in a minute.` });
   }
 }
 
@@ -78,8 +79,14 @@ async function check(input: Record<string, unknown>, options: ServerOptions) {
   if (departAt.getTime() < now - 60_000) throw new UserError("That departure time has already passed.");
   if (timeZone !== undefined && !isTimeZone(timeZone)) throw new UserError("That time zone isn't valid.");
 
-  const trip = await readMapsLink(link, options.fetchFn);
-  const report = await checkRoute(trip, departAt, options.routes, options.weather);
+  const { routes, weather } = options;
+  const trip = await blame("Opening the Google Maps link", readMapsLink(link, options.fetchFn));
+  const report = await checkRoute(
+    trip,
+    departAt,
+    { getRoute: (...args) => blame("The route service", routes.getRoute(...args)) },
+    { getForecasts: (...args) => blame("The weather service", weather.getForecasts(...args)) },
+  );
   return {
     ...describeReport(report, timeZone),
     departAt: report.departAt,
@@ -90,6 +97,23 @@ async function check(input: Record<string, unknown>, options: ServerOptions) {
     })),
     routeSource: options.routeSource,
   };
+}
+
+/** Says which service failed, without the details. */
+class ServiceError extends Error {
+  readonly service: string;
+  constructor(service: string, cause: unknown) {
+    super(`${service} had a problem.`, { cause });
+    this.service = service;
+  }
+}
+
+async function blame<T>(service: string, work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    throw error instanceof UserError ? error : new ServiceError(service, error);
+  }
 }
 
 const round = (degrees: number) => Math.round(degrees * 1e5) / 1e5;

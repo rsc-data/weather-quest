@@ -53,6 +53,7 @@ test("keeps internal errors private", async (t) => {
   const { status, body } = await check({ link: "https://www.google.com/maps/dir/Broken/B" });
   assert.equal(status, 502);
   assert.doesNotMatch(body.error, /secret/);
+  assert.match(body.error, /route service/);
 });
 
 test("serves only its own pages", async () => {
