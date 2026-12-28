@@ -1,0 +1,12 @@
+[build]
+  # The function answers for these files too, so they also need the sign-in.
+  publish = "public"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  # Netlify bundles src/ into one file here. Keep this folder one level deep, like
+  # src/, so the paths to public/ and data/ in the code still work.
+  directory = "functions"
+  included_files = ["public/*", "data/*"]

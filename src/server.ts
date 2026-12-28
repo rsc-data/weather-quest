@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import { Readable } from "node:stream";
 import { checkRoute, toSegments } from "./check-route.ts";
 import { describeReport } from "./describe-report.ts";
 import { readMapsLink } from "./maps-link.ts";
@@ -22,32 +23,50 @@ export interface ServerOptions {
   fetchFn?: typeof fetch;
 }
 
+/** Runs the website on this computer. */
 export function createApp(options: ServerOptions): Server {
   return createServer(async (req, res) => {
-    try {
-      await handle(req, res, options);
-    } catch (error) {
-      if (error instanceof UserError) return sendJson(res, 400, { error: error.message });
-      console.error(error);
-      sendJson(res, 502, { error: "The route or weather service didn't answer. Try again in a minute." });
-    }
+    const response = await handleRequest(toRequest(req), options);
+    res.writeHead(response.status, Object.fromEntries(response.headers));
+    res.end(await response.text());
   });
 }
 
-async function handle(req: IncomingMessage, res: ServerResponse, options: ServerOptions) {
-  const { pathname } = new URL(req.url ?? "/", "http://localhost");
+/** Answers one request. Anyone who can reach this can use it, so check who's asking first. */
+export async function handleRequest(req: Request, options: ServerOptions): Promise<Response> {
+  try {
+    return await handle(req, options);
+  } catch (error) {
+    if (error instanceof UserError) return sendJson(400, { error: error.message });
+    console.error(error);
+    return sendJson(502, { error: "The route or weather service didn't answer. Try again in a minute." });
+  }
+}
+
+async function handle(req: Request, options: ServerOptions): Promise<Response> {
+  const { pathname } = new URL(req.url);
   if (pathname === "/api/check") {
-    if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
-    return sendJson(res, 200, await check(await readJson(req), options));
+    if (req.method !== "POST") return sendJson(405, { error: "Use POST." });
+    return sendJson(200, await check(await readJson(req), options));
   }
   if (pathname === "/api/config") {
-    return sendJson(res, 200, { mapsBrowserKey: options.mapsBrowserKey ?? null });
+    return sendJson(200, { mapsBrowserKey: options.mapsBrowserKey ?? null });
   }
   const asset = Object.hasOwn(FILES, pathname) ? FILES[pathname] : undefined;
-  if (!asset || req.method !== "GET") return sendJson(res, 404, { error: "Not found." });
-  const content = await readFile(new URL(`../public/${asset.file}`, import.meta.url));
-  res.writeHead(200, { "Content-Type": `${asset.type}; charset=utf-8`, "Cache-Control": "no-cache" });
-  res.end(content);
+  if (!asset || req.method !== "GET") return sendJson(404, { error: "Not found." });
+  const content = await readFile(new URL(`../public/${asset.file}`, import.meta.url), "utf8");
+  return new Response(content, {
+    headers: { "Content-Type": `${asset.type}; charset=utf-8`, "Cache-Control": "private, no-cache" },
+  });
+}
+
+function toRequest(req: IncomingMessage): Request {
+  const hasBody = req.method !== "GET" && req.method !== "HEAD";
+  return new Request(new URL(req.url ?? "/", "http://localhost"), {
+    method: req.method,
+    body: hasBody ? Readable.toWeb(req) as ReadableStream<Uint8Array> : undefined,
+    duplex: "half",
+  } as RequestInit);
 }
 
 async function check(input: Record<string, unknown>, options: ServerOptions) {
@@ -85,10 +104,11 @@ function isTimeZone(value: unknown): value is string {
   }
 }
 
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readJson(req: Request): Promise<Record<string, unknown>> {
   let text = "";
-  for await (const chunk of req) {
-    text += chunk;
+  const decoder = new TextDecoder();
+  for await (const chunk of req.body ?? []) {
+    text += decoder.decode(chunk, { stream: true });
     if (text.length > MAX_BODY_BYTES) throw new UserError("That link is too long.");
   }
   let body: unknown;
@@ -101,7 +121,6 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   return body as Record<string, unknown>;
 }
 
-function sendJson(res: ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-  res.end(JSON.stringify(body));
+function sendJson(status: number, body: unknown): Response {
+  return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 }

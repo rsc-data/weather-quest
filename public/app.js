@@ -51,8 +51,9 @@ async function check() {
       }),
     });
   } catch {
-    throw new Error("Couldn't reach WeatherQuest. Check that it's still running.");
+    throw new Error("Couldn't reach WeatherQuest. Reload the page and try again.");
   }
+  if (response.status === 401) throw new Error("Your sign-in ran out. Reload the page to sign in again.");
   const body = await response.json();
   if (!response.ok) throw new Error(body.error);
   return body;

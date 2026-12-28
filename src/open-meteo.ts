@@ -39,6 +39,11 @@ export function openMeteo(fetchFn: typeof fetch = fetch): WeatherProvider {
         });
         const response = await fetchFn(`${ENDPOINT}?${params}`);
         const body = (await response.json()) as OpenMeteoLocation | OpenMeteoLocation[] | { reason?: string };
+        if (response.status === 429) {
+          // The limit is per internet address, which a web host shares between its customers.
+          console.error(`Open-Meteo refused (429): ${(body as { reason?: string }).reason ?? "no details"}`);
+          throw new UserError("The free weather service has reached its limit for now. Try again later.");
+        }
         if (!response.ok) {
           throw new Error(`Open-Meteo failed (${response.status}): ${(body as { reason?: string }).reason ?? "no details"}`);
         }
